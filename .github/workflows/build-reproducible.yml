@@ -1,0 +1,70 @@
+name: Reproducible RS-Key Firmware Build
+
+on:
+  workflow_dispatch:  # 仅支持网页手动触发构建
+    inputs:
+      vidpid:
+        description: "编译使用的 VIDPID 预设"
+        required: false
+        default: "Yubikey5"
+        type: choice
+        options:
+          - Yubikey5
+          - default
+
+jobs:
+  build-firmware:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 安装 Nix 环境（启用 Flakes）
+        uses: cachix/install-nix-action@v27
+        with:
+          nix_path: nixpkgs=channel:nixos-unstable
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+            auto-optimise-store = true
+            http-connections = 40
+
+      - name: 拉取官方 RS-Key 到固定路径 /root/RS-Key
+        run: |
+          # 直接克隆到与本地完全一致的绝对路径，避免二次拷贝引入差异
+          sudo git clone \
+            --recurse-submodules \
+            --depth 0 \
+            https://github.com/TheMaxMur/RS-Key.git \
+            /root/RS-Key
+          
+          # 统一目录所有者为 root
+          sudo chown -R root:root /root/RS-Key
+          
+          # 打印当前 commit，方便对齐本地版本
+          echo "当前构建 commit:"
+          sudo git -C /root/RS-Key log -1 --oneline
+
+      - name: 以 root 身份编译固件（与本地环境完全对齐）
+        run: |
+          sudo su - root -c "
+            # 加载系统级 Nix 环境变量
+            source /etc/profile.d/nix.sh
+            
+            # 进入与本地完全一致的源码目录
+            cd /root/RS-Key
+            
+            # 执行与本地完全相同的编译命令
+            nix develop -c env VIDPID=${{ github.event.inputs.vidpid }} bash scripts/build.sh
+          "
+
+      - name: 输出固件 SHA256 校验值
+        run: |
+          echo "=============================="
+          echo "固件路径: /root/RS-Key/target/trustzone/combined.uf2"
+          echo "SHA256 校验值:"
+          sudo sha256sum /root/RS-Key/target/trustzone/combined.uf2
+          echo "=============================="
+
+      - name: 上传编译产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: rs-key-firmware-${{ github.event.inputs.vidpid }}
+          path: /root/RS-Key/target/trustzone/combined.uf2
+          retention-days: 30
