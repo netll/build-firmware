@@ -27,10 +27,9 @@ jobs:
 
       - name: 拉取官方 RS-Key 到固定路径 /root/RS-Key
         run: |
-          # 直接克隆到与本地完全一致的绝对路径，避免二次拷贝引入差异
+          # 直接克隆到与本地完全一致的绝对路径，默认拉取完整历史
           sudo git clone \
             --recurse-submodules \
-            --depth 0 \
             https://github.com/TheMaxMur/RS-Key.git \
             /root/RS-Key
           
