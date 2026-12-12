@@ -75,4 +75,4 @@ jobs:
         with:
           name: rs-key-firmware-${{ github.event.inputs.vidpid }}
           path: artifacts/combined.uf2
-          retention-days: 30
+          retention-days: 10
