@@ -1,0 +1,68 @@
+version: 2.1
+
+jobs:
+  build-firmware:
+    machine:
+      image: ubuntu-2404:current
+    parameters:
+      vidpid:
+        type: string
+        default: "Yubikey5"
+    steps:
+      - checkout
+
+      - run:
+          name: Install Nix (daemon mode, non-interactive)
+          command: |
+            curl -L https://nixos.org/nix/install | sh -s -- --daemon --yes
+            . /etc/profile.d/nix.sh
+            sudo mkdir -p /etc/nix
+            echo 'experimental-features = nix-command flakes' | sudo tee -a /etc/nix/nix.conf
+            echo 'auto-optimise-store = true' | sudo tee -a /etc/nix/nix.conf
+            echo 'http-connections = 40' | sudo tee -a /etc/nix/nix.conf
+
+      - run:
+          name: Clone RS-Key repository
+          command: |
+            sudo git clone \
+              --recurse-submodules \
+              https://github.com/TheMaxMur/RS-Key.git \
+              /root/RS-Key
+            sudo chown -R root:root /root/RS-Key
+            echo "Current build commit:"
+            sudo git -C /root/RS-Key log -1 --oneline
+
+      - run:
+          name: Build firmware
+          no_output_timeout: 60m
+          command: |
+            sudo su - root -c "
+              source /etc/profile.d/nix.sh
+              cd /root/RS-Key
+              nix develop -c env VIDPID=<< parameters.vidpid >> bash scripts/build.sh
+            "
+
+      - run:
+          name: Verify firmware SHA256
+          command: |
+            echo "=============================="
+            echo "Firmware path: /root/RS-Key/target/trustzone/combined.uf2"
+            echo "SHA256:"
+            sudo sha256sum /root/RS-Key/target/trustzone/combined.uf2
+            echo "=============================="
+
+      - run:
+          name: Copy firmware to artifacts directory
+          command: |
+            mkdir -p artifacts
+            sudo cp /root/RS-Key/target/trustzone/combined.uf2 artifacts/
+            sudo chown "$(whoami):$(whoami)" artifacts/combined.uf2
+
+      - store_artifacts:
+          path: artifacts/combined.uf2
+          destination: rs-key-firmware-<< parameters.vidpid >>/combined.uf2
+
+workflows:
+  build-firmware:
+    jobs:
+      - build-firmware
