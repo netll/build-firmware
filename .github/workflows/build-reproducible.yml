@@ -61,9 +61,18 @@ jobs:
           sudo sha256sum /root/RS-Key/target/trustzone/combined.uf2
           echo "=============================="
 
+      - name: 复制固件到工作目录（解决上传权限问题）
+        run: |
+          # 创建产物目录
+          mkdir -p artifacts
+          # 从 root 目录复制固件到当前工作目录
+          sudo cp /root/RS-Key/target/trustzone/combined.uf2 artifacts/
+          # 修改文件所有者为 runner 用户，确保上传动作可读
+          sudo chown runner:runner artifacts/combined.uf2
+
       - name: 上传编译产物
         uses: actions/upload-artifact@v4
         with:
           name: rs-key-firmware-${{ github.event.inputs.vidpid }}
-          path: /root/RS-Key/target/trustzone/combined.uf2
+          path: artifacts/combined.uf2
           retention-days: 30
