@@ -4,52 +4,62 @@ jobs:
   build-firmware:
     docker:
       - image: cimg/base:stable
-    resource_class: medium
+    resource_class: large
     steps:
       - run:
-          name: 安装 Nix（单用户模式）
+          name: 安装 Nix（daemon 模式，root）
           command: |
-            curl -L https://nixos.org/nix/install -o /tmp/install-nix.sh
-            sh /tmp/install-nix.sh --no-daemon --yes
+            sudo bash -c 'sh <(curl -L https://nixos.org/nix/install) --daemon --yes'
 
       - run:
           name: 配置 Nix（启用 Flakes）
           command: |
-            mkdir -p "$HOME/.config/nix"
-            cat > "$HOME/.config/nix/nix.conf" <<'EOF'
-            experimental-features = nix-command flakes
-            auto-optimise-store = true
-            http-connections = 40
-            EOF
-            echo 'source "$HOME/.nix-profile/etc/profile.d/nix.sh"' >> "$BASH_ENV"
+            sudo mkdir -p /etc/nix
+            printf '%s\n' \
+              'experimental-features = nix-command flakes' \
+              'auto-optimise-store = true' \
+              'http-connections = 40' \
+              | sudo tee -a /etc/nix/nix.conf
 
       - run:
-          name: 拉取官方 RS-Key 源码
+          name: 拉取官方 RS-Key 到 /root/RS-Key
           command: |
-            git clone --recurse-submodules https://github.com/TheMaxMur/RS-Key.git "$HOME/RS-Key"
+            sudo git clone --recurse-submodules https://github.com/TheMaxMur/RS-Key.git /root/RS-Key
+            sudo chown -R root:root /root/RS-Key
             echo "当前构建 commit:"
-            git -C "$HOME/RS-Key" log -1 --oneline
+            sudo git -C /root/RS-Key log -1 --oneline
 
       - run:
-          name: 以 VIDPID=Yubikey5 编译固件
+          name: 以 root 身份编译固件（VIDPID=Yubikey5）
           command: |
-            cd "$HOME/RS-Key"
-            nix develop -c env VIDPID=Yubikey5 bash scripts/build.sh
+            sudo bash -c '
+              set -e
+              # 如果 nix-daemon 没在跑，手动后台启动（容器无 systemd 时的保险）
+              if ! pgrep -x nix-daemon > /dev/null 2>&1; then
+                nohup /nix/var/nix/profiles/default/bin/nix-daemon > /tmp/nix-daemon.log 2>&1 &
+                sleep 2
+              fi
+              source /etc/profile.d/nix.sh
+              cd /root/RS-Key
+              nix develop -c env VIDPID=Yubikey5 bash scripts/build.sh
+            '
 
       - run:
           name: 输出固件 SHA256 校验值
           command: |
             echo "=============================="
-            echo "固件路径: $HOME/RS-Key/target/trustzone/combined.uf2"
+            echo "固件路径: /root/RS-Key/target/trustzone/combined.uf2"
             echo "SHA256 校验值:"
-            sha256sum "$HOME/RS-Key/target/trustzone/combined.uf2"
+            sudo sha256sum /root/RS-Key/target/trustzone/combined.uf2
             echo "=============================="
 
       - run:
           name: 复制固件到工作目录
           command: |
             mkdir -p artifacts
-            cp "$HOME/RS-Key/target/trustzone/combined.uf2" artifacts/
+            sudo cp /root/RS-Key/target/trustzone/combined.uf2 artifacts/
+            sudo chown circleci:circleci artifacts/combined.uf2
+            ls -lh artifacts/
 
       - store_artifacts:
           path: artifacts/combined.uf2
