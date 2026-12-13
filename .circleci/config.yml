@@ -2,67 +2,60 @@ version: 2.1
 
 jobs:
   build-firmware:
-    machine:
-      image: ubuntu-2404:current
-    parameters:
-      vidpid:
-        type: string
-        default: "Yubikey5"
+    docker:
+      - image: cimg/base:stable
+    resource_class: medium
     steps:
-      - checkout
-
       - run:
-          name: Install Nix (daemon mode, non-interactive)
+          name: 安装 Nix（单用户模式）
           command: |
-            curl -L https://nixos.org/nix/install | sh -s -- --daemon --yes
-            . /etc/profile.d/nix.sh
-            sudo mkdir -p /etc/nix
-            echo 'experimental-features = nix-command flakes' | sudo tee -a /etc/nix/nix.conf
-            echo 'auto-optimise-store = true' | sudo tee -a /etc/nix/nix.conf
-            echo 'http-connections = 40' | sudo tee -a /etc/nix/nix.conf
+            curl -L https://nixos.org/nix/install -o /tmp/install-nix.sh
+            sh /tmp/install-nix.sh --no-daemon --yes
 
       - run:
-          name: Clone RS-Key repository
+          name: 配置 Nix（启用 Flakes）
           command: |
-            sudo git clone \
-              --recurse-submodules \
-              https://github.com/TheMaxMur/RS-Key.git \
-              /root/RS-Key
-            sudo chown -R root:root /root/RS-Key
-            echo "Current build commit:"
-            sudo git -C /root/RS-Key log -1 --oneline
+            mkdir -p "$HOME/.config/nix"
+            cat > "$HOME/.config/nix/nix.conf" <<'EOF'
+            experimental-features = nix-command flakes
+            auto-optimise-store = true
+            http-connections = 40
+            EOF
+            echo 'source "$HOME/.nix-profile/etc/profile.d/nix.sh"' >> "$BASH_ENV"
 
       - run:
-          name: Build firmware
-          no_output_timeout: 60m
+          name: 拉取官方 RS-Key 源码
           command: |
-            sudo su - root -c "
-              source /etc/profile.d/nix.sh
-              cd /root/RS-Key
-              nix develop -c env VIDPID=<< parameters.vidpid >> bash scripts/build.sh
-            "
+            git clone --recurse-submodules https://github.com/TheMaxMur/RS-Key.git "$HOME/RS-Key"
+            echo "当前构建 commit:"
+            git -C "$HOME/RS-Key" log -1 --oneline
 
       - run:
-          name: Verify firmware SHA256
+          name: 以 VIDPID=Yubikey5 编译固件
+          command: |
+            cd "$HOME/RS-Key"
+            nix develop -c env VIDPID=Yubikey5 bash scripts/build.sh
+
+      - run:
+          name: 输出固件 SHA256 校验值
           command: |
             echo "=============================="
-            echo "Firmware path: /root/RS-Key/target/trustzone/combined.uf2"
-            echo "SHA256:"
-            sudo sha256sum /root/RS-Key/target/trustzone/combined.uf2
+            echo "固件路径: $HOME/RS-Key/target/trustzone/combined.uf2"
+            echo "SHA256 校验值:"
+            sha256sum "$HOME/RS-Key/target/trustzone/combined.uf2"
             echo "=============================="
 
       - run:
-          name: Copy firmware to artifacts directory
+          name: 复制固件到工作目录
           command: |
             mkdir -p artifacts
-            sudo cp /root/RS-Key/target/trustzone/combined.uf2 artifacts/
-            sudo chown "$(whoami):$(whoami)" artifacts/combined.uf2
+            cp "$HOME/RS-Key/target/trustzone/combined.uf2" artifacts/
 
       - store_artifacts:
           path: artifacts/combined.uf2
-          destination: rs-key-firmware-<< parameters.vidpid >>/combined.uf2
+          destination: rs-key-firmware-Yubikey5/combined.uf2
 
 workflows:
-  build-firmware:
+  build:
     jobs:
       - build-firmware
