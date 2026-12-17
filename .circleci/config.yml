@@ -1,5 +1,8 @@
 version: 2.1
 
+orbs:
+  gh: circleci/github-cli@2.6.0
+
 jobs:
   build-firmware:
     docker:
@@ -26,15 +29,15 @@ jobs:
           command: |
             sudo git clone --recurse-submodules https://github.com/TheMaxMur/RS-Key.git /root/RS-Key
             sudo chown -R root:root /root/RS-Key
-            echo "当前构建 commit:"
-            sudo git -C /root/RS-Key log -1 --oneline
+            RSKEY_COMMIT=$(sudo git -C /root/RS-Key rev-parse --short HEAD)
+            echo "当前构建 commit: $RSKEY_COMMIT"
+            echo "export RSKEY_COMMIT=$RSKEY_COMMIT" >> "$BASH_ENV"
 
       - run:
           name: 以 root 身份编译固件（VIDPID=Yubikey5）
           command: |
             sudo bash -c '
               set -e
-              # 如果 nix-daemon 没在跑，手动后台启动（容器无 systemd 时的保险）
               if ! pgrep -x nix-daemon > /dev/null 2>&1; then
                 nohup /nix/var/nix/profiles/default/bin/nix-daemon > /tmp/nix-daemon.log 2>&1 &
                 sleep 2
@@ -54,16 +57,28 @@ jobs:
             echo "=============================="
 
       - run:
-          name: 复制固件到工作目录
+          name: 复制固件为 firmware.uf2
           command: |
             mkdir -p artifacts
-            sudo cp /root/RS-Key/target/trustzone/combined.uf2 artifacts/
-            sudo chown circleci:circleci artifacts/combined.uf2
-            ls -lh artifacts/
+            sudo cp /root/RS-Key/target/trustzone/combined.uf2 artifacts/firmware.uf2
+            sudo chown circleci:circleci artifacts/firmware.uf2
+            ls -lh artifacts/firmware.uf2
 
-      - store_artifacts:
-          path: artifacts/combined.uf2
-          destination: rs-key-firmware-Yubikey5/combined.uf2
+      - gh/install
+
+      - run:
+          name: 发布到 GitHub Releases
+          command: |
+            TAG="firmware-${CIRCLE_SHA1:0:7}-b${CIRCLE_BUILD_NUM}"
+            REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
+            SHA256=$(sha256sum artifacts/firmware.uf2 | cut -d' ' -f1)
+            NOTES="VIDPID=Yubikey5, source=${RSKEY_COMMIT}, sha256=${SHA256}"
+            gh release create "$TAG" \
+              artifacts/firmware.uf2 \
+              --repo "$REPO" \
+              --title "RS-Key Firmware $TAG" \
+              --notes "$NOTES" \
+              --prerelease
 
 workflows:
   build:
