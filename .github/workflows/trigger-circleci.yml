@@ -9,10 +9,8 @@ jobs:
     steps:
       - name: Trigger CircleCI pipeline
         run: |
-          response=$(curl -sS -f -X POST \
+          curl -sS -f -X POST \
             "https://circleci.com/api/v3/project/circleci/KMy3HtVxcusdTbgHo4SRt/36PtPn3RcRmzqVBiHE9iZ4/pipeline" \
             -H "Circle-Token: ${{ secrets.CIRCLECI_TOKEN }}" \
             -H "Content-Type: application/json" \
-            -d '{"branch":"main"}')
-          echo "流水线已触发，编号：$(echo "$response" | grep -o '"number":[0-9]*' | cut -d: -f2)"
-
+            -d '{"branch":"main"}'
