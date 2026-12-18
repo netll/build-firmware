@@ -7,9 +7,21 @@ jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
-      - name: 查询项目下的流水线定义
+      - name: Trigger CircleCI pipeline
         run: |
-          curl -sS -g "https://circleci.com/api/v3/pipelines?filter[project_id]=36PtPn3RcRmzqVBiHE9iZ4" \
+          curl -sS -f -X POST "https://circleci.com/api/v3/runs" \
             -H "Authorization: Bearer ${{ secrets.CIRCLECI_TOKEN }}" \
-            -H "Accept: application/json"
-
+            -H "Content-Type: application/json" \
+            -d '{
+              "data": {
+                "attributes": {
+                  "config": {"branch": "main"},
+                  "checkout": {"branch": "main"}
+                },
+                "references": {
+                  "pipeline": {
+                    "id": "aaf61472-a37a-4d78-978b-c261d41050ca"
+                  }
+                }
+              }
+            }'
