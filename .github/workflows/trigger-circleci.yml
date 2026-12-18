@@ -7,10 +7,13 @@ jobs:
   trigger:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger CircleCI pipeline
+      - name: Trigger CircleCI pipeline (debug)
         run: |
-          curl -sS -f -X POST \
+          response=$(curl -sS -X POST \
             "https://circleci.com/api/v3/project/circleci/KMy3HtVxcusdTbgHo4SRt/36PtPn3RcRmzqVBiHE9iZ4/pipeline" \
             -H "Circle-Token: ${{ secrets.CIRCLECI_TOKEN }}" \
             -H "Content-Type: application/json" \
-            -d '{"branch":"main"}'
+            -d '{"branch":"main"}' \
+            -w "\n---HTTP_STATUS:%{http_code}")
+          echo "=== CircleCI 完整响应 ==="
+          echo "$response"
