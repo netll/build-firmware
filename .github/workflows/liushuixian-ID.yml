@@ -1,0 +1,16 @@
+name: Build Firmware (Get Pipeline ID)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  get-pipeline-id:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 查询流水线定义ID
+        run: |
+          response=$(curl -sS -g "https://circleci.com/api/v3/pipelines?filter[project_id]=10f319a7-ec0f-44de-bbc4-822286862057" \
+            -H "Authorization: Bearer ${{ secrets.CIRCLECI_TOKEN }}" \
+            -H "Accept: application/json")
+          echo "=== 流水线定义列表 ==="
+          echo "$response"
