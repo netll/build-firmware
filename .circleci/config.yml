@@ -69,8 +69,11 @@ jobs:
       - run:
           name: 发布到 GitHub Releases
           command: |
+            # 从Git仓库地址中提取 GitHub owner/repo
+            REPO_URL="$CIRCLE_REPOSITORY_URL"
+            REPO=$(echo "$REPO_URL" | sed -e 's/^https:\/\/github.com\///' -e 's/^git@github.com://' -e 's/\.git$//')
+      
             TAG="firmware-${CIRCLE_SHA1:0:7}-b${CIRCLE_BUILD_NUM}"
-            REPO="${CIRCLE_PROJECT_USERNAME}/${CIRCLE_PROJECT_REPONAME}"
             SHA256=$(sha256sum artifacts/firmware.uf2 | cut -d' ' -f1)
             NOTES="VIDPID=Yubikey5, source=${RSKEY_COMMIT}, sha256=${SHA256}"
             gh release create "$TAG" \
